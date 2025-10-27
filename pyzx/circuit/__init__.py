@@ -381,13 +381,81 @@ class Circuit(object):
         c.name = os.path.basename(fname)
         return c
 
-    def to_quipper(self) -> str:
+    def to_quipper(self) ->str:
         """Produces a Quipper ASCII description of the circuit."""
-        s = "Inputs: " + ", ".join("{!s}:Qbit".format(i) for i in range(self.qubits)) + "\n"
-        for g in self.gates:
-            s += g.to_quipper() + "\n"
-        s += "Outputs: " + ", ".join("{!s}:Qbit".format(i) for i in range(self.qubits))
-        return s
+        lines = []
+    
+        # Add inputs declaration
+        if self.qubits > 0:
+            qubit_names = [f"q{i}" for i in range(self.qubits)]
+            lines.append("Inputs: " + ", ".join(qubit_names))
+        else:
+            lines.append("Inputs:")
+    
+        # Convert gates to Quipper format
+        for gate in self.gates:
+            if isinstance(gate, HAD):
+                lines.append(f"QGate[\"H\"](q{gate.target})")
+            elif isinstance(gate, CNOT):
+                lines.append(f"QGate[\"not\"](q{gate.target}) with controls=[+q{gate.control}]")
+            elif isinstance(gate, CZ):
+                lines.append(f"QGate[\"Z\"](q{gate.target}) with controls=[+q{gate.control}]")
+            elif isinstance(gate, ZPhase):
+                if gate.phase == 0.25:  # S gate
+                    lines.append(f"QGate[\"S\"](q{gate.target})")
+                elif gate.phase == 0.125:  # T gate
+                    lines.append(f"QGate[\"T\"](q{gate.target})")
+                elif gate.phase == -0.25:  # S* gate
+                    lines.append(f"QGate[\"S*\"](q{gate.target})")
+                elif gate.phase == -0.125:  # T* gate
+                    lines.append(f"QGate[\"T*\"](q{gate.target})")
+                else:
+                    # Generic rotation
+                    angle = float(gate.phase * 2)  # Convert to rotation angle
+                    lines.append(f"QRot[\"exp(-i%g*Z)\"](q{gate.target})" % angle)
+            elif isinstance(gate, XPhase):
+                if gate.phase == 0.5:  # X gate (pi rotation)
+                    lines.append(f"QGate[\"X\"](q{gate.target})")
+                else:
+                    # Generic X rotation
+                    angle = float(gate.phase * 2)  # Convert to rotation angle  
+                    lines.append(f"QRot[\"exp(-i%g*X)\"](q{gate.target})" % angle)
+            elif isinstance(gate, SWAP):
+                lines.append(f"QGate[\"swap\"](q{gate.control},q{gate.target})")
+            elif isinstance(gate, CCZ):
+                lines.append(f"QGate[\"Z\"](q{gate.target}) with controls=[+q{gate.ctrl1},+q{gate.ctrl2}]")
+            elif isinstance(gate, Tofolli):
+                lines.append(f"QGate[\"not\"](q{gate.target}) with controls=[+q{gate.ctrl1},+q{gate.ctrl2}]")
+            else:
+                # For any other gate types, try to convert to basic gates first
+                basic_gates = gate.to_basic_gates()
+                for bg in basic_gates:
+                    if isinstance(bg, HAD):
+                        lines.append(f"QGate[\"H\"](q{bg.target})")
+                    elif isinstance(bg, CNOT):
+                        lines.append(f"QGate[\"not\"](q{bg.target}) with controls=[+q{bg.control}]")
+                    elif isinstance(bg, CZ):
+                        lines.append(f"QGate[\"Z\"](q{bg.target}) with controls=[+q{bg.control}]")
+                    elif isinstance(bg, ZPhase):
+                        if bg.phase == 0.25:
+                            lines.append(f"QGate[\"S\"](q{bg.target})")
+                        elif bg.phase == 0.125:
+                            lines.append(f"QGate[\"T\"](q{bg.target})")
+                        elif bg.phase == -0.25:
+                            lines.append(f"QGate[\"S*\"](q{bg.target})")
+                        elif bg.phase == -0.125:
+                            lines.append(f"QGate[\"T*\"](q{bg.target})")
+                        else:
+                            angle = float(bg.phase * 2)
+                            lines.append(f"QRot[\"exp(-i%g*Z)\"](q{bg.target})" % angle)
+    
+        # Add outputs declaration
+        if self.qubits > 0:
+            lines.append("Outputs: " + ", ".join(qubit_names))
+        else:
+            lines.append("Outputs:")
+    
+        return "\n".join(lines)
 
     def to_qasm(self) -> str:
         """Produces a QASM description of the circuit."""
